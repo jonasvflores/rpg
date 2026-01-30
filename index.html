@@ -1,0 +1,234 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Herança das Sombras — Livro-Jogo Psicológico</title>
+  <style>
+    body{background:#0b0b0b;color:#e6e6e6;font-family:Georgia,serif;margin:0;padding:12px}
+    h1,h2,h3{text-align:center;margin:10px 0}
+    .panel{background:#171717;border-radius:14px;padding:16px;margin-bottom:14px;box-shadow:0 0 25px rgba(0,0,0,.7)}
+    .stats{display:flex;gap:10px;font-size:13px;flex-wrap:wrap}
+    .stat{flex:1;min-width:120px}
+    .bar{height:8px;background:#333;border-radius:6px;overflow:hidden;margin-top:4px}
+    .fill{height:100%}
+    button{width:100%;background:#2a2a2a;color:#fff;border:none;border-radius:10px;padding:14px;margin:6px 0;font-size:15px}
+    button:hover{background:#3d3d3d}
+    .twist{color:#ff6b6b;font-weight:bold}
+    .small{opacity:.75;font-size:13px}
+    .log{font-size:12px;opacity:.6;margin-top:10px}
+  </style>
+</head>
+<body>
+
+<h1>Herança das Sombras</h1>
+<h3>RPG psicológico de escolhas</h3>
+
+<div class="panel stats">
+  <div class="stat">Sanidade<div class="bar"><div id="sanFill" class="fill" style="width:100%;background:#6fa8dc"></div></div></div>
+  <div class="stat">Controle Narrativo<div class="bar"><div id="ctrlFill" class="fill" style="width:40%;background:#f6b26b"></div></div></div>
+  <div class="stat">Influência Familiar<div class="bar"><div id="infFill" class="fill" style="width:30%;background:#93c47d"></div></div></div>
+</div>
+
+<div id="scene" class="panel"></div>
+<div id="actions"></div>
+<div id="log" class="panel log"></div>
+
+<script>
+// ================= ESTADO DO JOGO =================
+let sanidade = 100;
+let controle = 40;
+let influencia = 30;
+let capitulo = 0;
+let historico = [];
+
+let flags = {
+  cartaLida:false,
+  cartasFalsas:false,
+  fitaOuvida:false,
+  diarioCompleto:false,
+  aliancaMae:false,
+  aliancaIrmao:false,
+  aliancaTia:false,
+  traumaDesbloqueado:false
+};
+
+const personagens = {
+  mae:{nome:'Mãe',medo:40,culpa:70,dependencia:80,lealdade:50},
+  irmao:{nome:'Irmão',medo:60,culpa:30,dependencia:50,lealdade:40},
+  tia:{nome:'Tia',medo:30,culpa:80,dependencia:40,lealdade:60},
+  advogado:{nome:'Advogado',medo:20,culpa:10,dependencia:90,lealdade:20}
+};
+
+// ================= SISTEMAS =================
+function clamp(v){ return Math.max(0, Math.min(100, v)); }
+
+function registrar(txt){
+  historico.push(txt);
+  document.getElementById('log').innerHTML = '<strong>Registro Psicológico:</strong><br>' + historico.slice(-5).join('<br>');
+}
+
+function ui(){
+  sanidade = clamp(sanidade);
+  controle = clamp(controle);
+  influencia = clamp(influencia);
+  document.getElementById('sanFill').style.width = sanidade + '%';
+  document.getElementById('ctrlFill').style.width = controle + '%';
+  document.getElementById('infFill').style.width = influencia + '%';
+}
+
+function render(texto, opcoes){
+  document.getElementById('scene').innerHTML = texto;
+  const a = document.getElementById('actions');
+  a.innerHTML = '';
+  opcoes.forEach(o=>{
+    const b = document.createElement('button');
+    b.innerText = o.t;
+    b.onclick = o.f;
+    a.appendChild(b);
+  });
+  ui();
+}
+
+// ================= MECÂNICA DE INSTABILIDADE =================
+function checarInstabilidade(){
+  if(sanidade <= 40 && !flags.traumaDesbloqueado){
+    flags.traumaDesbloqueado = true;
+    registrar('Trauma latente despertado');
+    controle += 15;
+  }
+}
+
+// ================= CAPÍTULOS (HISTÓRIA ORIGINAL PRESERVADA) =================
+function inicio(){
+  capitulo = 0;
+  render(`
+    <p>A estrada até a mansão é silenciosa demais.</p>
+    <p>Quando você chega, percebe que todos já estão lá — esperando.</p>
+    <p class="small">A carta repousa sobre a mesa como uma ordem.</p>
+  `,[
+    {t:'Ler a carta', f:()=>{flags.cartaLida=true; controle+=10; sanidade-=5; registrar('Leu a carta'); almoco();}},
+    {t:'Observar a família primeiro', f:()=>{sanidade+=5; registrar('Observou em silêncio'); almoco();}}
+  ]);
+}
+
+function almoco(){
+  capitulo = 1;
+  render(`
+    <p>O almoço acontece antes do funeral.</p>
+    <p>Ninguém fala do morto. Todos falam para evitar o assunto.</p>
+    <p class="small">Você percebe microgestos, pausas longas demais, frases ensaiadas.</p>
+  `,[
+    {t:'Falar com a mãe', f:()=>dialogo('mae')},
+    {t:'Provocar o irmão', f:()=>dialogo('irmao')},
+    {t:'Observar a tia em silêncio', f:()=>dialogo('tia')}
+  ]);
+}
+
+function dialogo(p){
+  const pers = personagens[p];
+  render(`
+    <p>Você se senta diante da ${pers.nome}.</p>
+    <p class="small">Medo: ${pers.medo} | Culpa: ${pers.culpa} | Dependência: ${pers.dependencia} | Lealdade: ${pers.lealdade}</p>
+  `,[
+    {t:'Empatia', f:()=>acao(p,'empatia')},
+    {t:'Autoridade', f:()=>acao(p,'autoridade')},
+    {t:'Silêncio', f:()=>acao(p,'silencio')}
+  ]);
+}
+
+function acao(p, tipo){
+  const pers = personagens[p];
+
+  if(tipo==='empatia'){ pers.culpa+=15; pers.medo-=10; pers.lealdade+=10; sanidade-=5; influencia+=5; registrar('Empatia com '+pers.nome); }
+  if(tipo==='autoridade'){ pers.medo+=20; pers.dependencia+=10; controle+=10; influencia+=10; registrar('Imposição sobre '+pers.nome); }
+  if(tipo==='silencio'){ controle+=5; sanidade-=5; registrar('Silêncio estratégico'); }
+
+  pers.medo = clamp(pers.medo);
+  pers.culpa = clamp(pers.culpa);
+  pers.dependencia = clamp(pers.dependencia);
+  pers.lealdade = clamp(pers.lealdade);
+
+  checarInstabilidade();
+
+  if(pers.culpa>85 || pers.medo>85){
+    registrar(pers.nome+' entrou em colapso');
+    render(`
+      <p>${pers.nome} quebra.</p>
+      <p class="twist">"Ele planejou nossa distância. Medo era o cimento."</p>
+    `,[{t:'Continuar', f:noite}]);
+  } else {
+    render(`<p>A conversa termina sem respostas claras.</p>`,[{t:'Continuar', f:noite}]);
+  }
+}
+
+// ================= CAPÍTULO 2 =================
+function noite(){
+  capitulo = 2;
+  render(`
+    <p>A noite cai pesada sobre a mansão.</p>
+    <p>Você sente que cada quarto guarda uma versão diferente da verdade.</p>
+  `,[
+    {t:'Explorar o escritório', f:escritorio},
+    {t:'Vasculhar o quarto do patriarca', f:quarto},
+    {t:'Dormir', f:sonho}
+  ]);
+}
+
+function escritorio(){ sanidade -= 10; flags.cartasFalsas = true; registrar('Cartas contraditórias encontradas'); checarInstabilidade(); render(`
+  <p>O escritório está intacto.</p>
+  <p class="twist">Cartas com versões contraditórias do testamento.</p>
+`,[{t:'Guardar provas', f:quarto}]); }
+
+function quarto(){ sanidade -= 15; flags.fitaOuvida = true; registrar('Fita de áudio encontrada'); checarInstabilidade(); render(`
+  <p>No quarto, um gravador antigo.</p>
+  <p class="twist">"Se você está ouvindo isso, então é o escolhido."</p>
+`,[{t:'Ouvir até o fim', f:sonho}]); }
+
+function sonho(){ sanidade -= 20; registrar('Sonho perturbador'); checarInstabilidade(); render(`
+  <p>Você sonha com o patriarca sentado à mesa.</p>
+  <p class="twist">"Controle não é crueldade. É eficiência."</p>
+`,[{t:'Acordar', f:investigacaoFinal}]); }
+
+// ================= CAPÍTULO 3 =================
+function investigacaoFinal(){
+  capitulo = 3;
+  flags.diarioCompleto = flags.cartasFalsas && flags.fitaOuvida;
+  render(`
+    <p>O funeral se aproxima.</p>
+    <p>Agora você entende o jogo.</p>
+    <p class="small">Você não decide quem herdará. Decide o que será lembrado.</p>
+  `,[
+    {t:'Reunir a família', f:julgamento},
+    {t:'Falar a sós com o advogado', f:advogado}
+  ]);
+}
+
+function advogado(){ controle += 10; influencia += 10; registrar('Conversa com o advogado'); render(`
+  <p>O advogado evita seus olhos.</p>
+  <p class="twist">"Ele me disse que só alguém frio o bastante deveria vencer."</p>
+`,[{t:'Voltar para a família', f:julgamento}]); }
+
+// ================= CAPÍTULO 4 =================
+function julgamento(){
+  capitulo = 4;
+  render(`
+    <p>A família se reúne na sala principal.</p>
+    <p>Todos esperam sua decisão.</p>
+  `,[
+    {t:'Revelar toda a verdade', f:finalVerdade},
+    {t:'Revelar apenas parte', f:finalFratura},
+    {t:'Assumir o controle e mentir', f:finalControle}
+  ]);
+}
+
+// ================= FINAIS =================
+function finalVerdade(){ render(`<h2>Final — Verdade</h2><p>Todas as manipulações vêm à tona.</p><p>A herança é anulada.</p><p class="small">Você perde tudo — exceto a própria consciência.</p>`,[]); }
+function finalFratura(){ render(`<h2>Final — Fratura</h2><p>A família permanece unida apenas na superfície.</p><p>O controle continua, mas rachado.</p>`,[]); }
+function finalControle(){ render(`<h2>Final — Sucessor</h2><p>Você assume o papel que ele preparou.</p><p class="twist">O patriarca não morreu. Ele foi sucedido.</p>`,[]); }
+
+inicio();
+</script>
+
+</body>
+</html>
